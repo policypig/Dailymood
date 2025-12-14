@@ -14,7 +14,6 @@ import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.floatingactionbutton.FloatingActionButton
 import java.text.SimpleDateFormat
 import java.util.Calendar
-import java.util.Date
 import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
@@ -39,7 +38,6 @@ class MainActivity : AppCompatActivity() {
         moodAdapter = MoodAdapter(moodList)
         recyclerView.adapter = moodAdapter
 
-        // 优化点1：启动时在子线程加载数据，避免阻塞主线程
         loadMoodsInBackground()
 
         val fab: FloatingActionButton = findViewById(R.id.fabAdd)
@@ -48,13 +46,10 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // 优化点1的具体实现：使用 Thread 开启后台线程读取数据库
     private fun loadMoodsInBackground() {
         Thread {
-            // 1. 在子线程进行耗时的数据库查询
             val moods = dbHelper.getAllMoods()
             
-            // 2. 数据拿到后，切换回主线程（UI线程）更新界面
             runOnUiThread {
                 moodList.clear()
                 moodList.addAll(moods)
@@ -84,13 +79,11 @@ class MainActivity : AppCompatActivity() {
         val radioGroupMood: RadioGroup = dialogView.findViewById(R.id.radioGroupMood)
         val etNote: EditText = dialogView.findViewById(R.id.etNote)
 
-        // 默认显示今天日期
         val calendar = Calendar.getInstance()
         val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
         var selectedDate = dateFormat.format(calendar.time)
         btnDate.text = selectedDate
 
-        // 日期选择逻辑
         btnDate.setOnClickListener {
             val datePickerDialog = DatePickerDialog(
                 this,
@@ -129,30 +122,22 @@ class MainActivity : AppCompatActivity() {
                 if (mood.isNotEmpty()) {
                     val newMood = MoodModel(mood = mood, note = note, date = selectedDate)
 
-                    // 优化点2：插入操作也放入子线程，并且仅做局部刷新
                     Thread {
                         val id = dbHelper.addMood(newMood)
                         
                         runOnUiThread {
-                            // 创建带有正确 ID 的新对象
                             val savedMood = newMood.copy(id = id.toInt())
                             
-                            // 直接插入到列表顶部（0位置），而不是重新读取整个数据库
                             moodList.add(0, savedMood)
                             
-                            // 仅通知 RecyclerView 插入了第一条，性能最高
                             moodAdapter.notifyItemInserted(0)
                             
-                            // 滚动到顶部，确保用户看到新的一条
                             recyclerView.scrollToPosition(0)
                             
                             updateEmptyState()
                             dialog.dismiss()
                         }
                     }.start()
-
-                } else {
-                    // 可以添加 Toast 提示
                 }
             }
         }
